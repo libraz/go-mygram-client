@@ -1424,3 +1424,93 @@ func TestE2ESeeded(t *testing.T) {
 		}
 	})
 }
+
+// Queries without search text, boolean COUNT and readiness against the seeded
+// dataset (MygramDB >= v1.14). Five rows are visible: tech {1, 2, 4} and
+// science {3, 5}, all with a non-NULL status.
+func TestE2ESeededQueriesWithoutSearchText(t *testing.T) {
+	if os.Getenv("MYGRAM_E2E_SEEDED") != "1" {
+		t.Skip("MYGRAM_E2E_SEEDED != 1; run via e2e/docker harness")
+	}
+	c := newE2EClient(t)
+	const table = "articles"
+
+	count := func(t *testing.T, query string, opts CountOptions) int {
+		t.Helper()
+		resp, err := c.Count(table, query, opts)
+		if err != nil {
+			t.Fatalf("Count %q: %v", query, err)
+		}
+		return resp.Count
+	}
+
+	t.Run("match-all search page agrees with match-all count", func(t *testing.T) {
+		total := count(t, "", CountOptions{QueryMode: QueryMatchAll})
+		page, err := c.Search(table, "", SearchOptions{QueryMode: QueryMatchAll, Limit: 2})
+		if err != nil {
+			t.Fatalf("match-all Search: %v", err)
+		}
+		if total != 5 || page.TotalCount != total {
+			t.Errorf("match-all count = %d, search total = %d, want 5 and 5", total, page.TotalCount)
+		}
+		if len(page.Results) != 2 {
+			t.Errorf("match-all page holds %d rows, want 2", len(page.Results))
+		}
+	})
+
+	t.Run("match-all narrowed by a filter", func(t *testing.T) {
+		got := collectPKs(t, c, table, "", SearchOptions{
+			QueryMode: QueryMatchAll,
+			Filters:   map[string]string{"category": "tech"},
+		})
+		assertPKSet(t, got, "1", "2", "4")
+		if n := count(t, "", CountOptions{QueryMode: QueryMatchAll, Filters: map[string]string{"category": "tech"}}); n != 3 {
+			t.Errorf("match-all count with category=tech = %d, want 3", n)
+		}
+	})
+
+	t.Run("IS NULL and IS NOT NULL split the rows", func(t *testing.T) {
+		isNull := count(t, "", CountOptions{
+			QueryMode:        QueryMatchAll,
+			FilterConditions: []FilterCondition{{Key: "status", Op: FilterIsNull}},
+		})
+		isNotNull := count(t, "", CountOptions{
+			QueryMode:        QueryMatchAll,
+			FilterConditions: []FilterCondition{{Key: "status", Op: FilterIsNotNull}},
+		})
+		if isNull != 0 || isNotNull != 5 {
+			t.Errorf("status IS NULL = %d, IS NOT NULL = %d, want 0 and 5", isNull, isNotNull)
+		}
+	})
+
+	t.Run("facet of a filtered row set without search text", func(t *testing.T) {
+		resp, err := c.Facet(table, "category", FacetOptions{Filters: map[string]string{"status": "1"}})
+		if err != nil {
+			t.Fatalf("Facet: %v", err)
+		}
+		if len(resp.Results) != 1 || resp.Results[0].Value != "tech" || resp.Results[0].Count != 3 {
+			t.Errorf("facet category with status=1 = %+v, want [tech=3]", resp.Results)
+		}
+	})
+
+	t.Run("boolean count equals the boolean search total", func(t *testing.T) {
+		search, err := c.Search(table, "ruby OR python", SearchOptions{QueryMode: QueryBoolean})
+		if err != nil {
+			t.Fatalf("boolean Search: %v", err)
+		}
+		n := count(t, "ruby OR python", CountOptions{QueryMode: QueryBoolean})
+		if search.TotalCount != 2 || n != search.TotalCount {
+			t.Errorf("boolean search total = %d, count = %d, want 2 and 2", search.TotalCount, n)
+		}
+	})
+
+	t.Run("a ready server reports no readiness reason", func(t *testing.T) {
+		info, err := c.Info()
+		if err != nil {
+			t.Fatalf("Info: %v", err)
+		}
+		if !info.Ready() || info.ReadinessReason != "" {
+			t.Errorf("readiness = %q, reason = %q, want ready with no reason", info.Readiness, info.ReadinessReason)
+		}
+	})
+}
