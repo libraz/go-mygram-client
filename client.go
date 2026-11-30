@@ -572,7 +572,7 @@ func (c *Client) SearchContext(ctx context.Context, table, query string, opts Se
 	if err := validateSort(opts.SortColumn, opts.SortPrimaryKey); err != nil {
 		return nil, err
 	}
-	if err := ensureQueryLengthWithinLimit(query, opts.AndTerms, opts.NotTerms, opts.Filters, opts.FilterConditions, opts.SortColumn, c.config.MaxQueryLength); err != nil {
+	if err := ensureQueryLengthWithinLimit(query, opts.AndTerms, opts.NotTerms, opts.Filters, opts.FilterConditions, opts.SortColumn, opts.Highlight, c.config.MaxQueryLength); err != nil {
 		return nil, err
 	}
 	if err := validateFuzzy(opts.Fuzzy); err != nil {
@@ -810,7 +810,7 @@ func (c *Client) FacetContext(ctx context.Context, table, column string, opts Fa
 	if err := validateFilters(opts.Filters, opts.FilterConditions); err != nil {
 		return nil, err
 	}
-	if err := ensureQueryLengthWithinLimit(opts.Query, opts.AndTerms, opts.NotTerms, opts.Filters, opts.FilterConditions, "", c.config.MaxQueryLength); err != nil {
+	if err := ensureQueryLengthWithinLimit(opts.Query, opts.AndTerms, opts.NotTerms, opts.Filters, opts.FilterConditions, "", nil, c.config.MaxQueryLength); err != nil {
 		return nil, err
 	}
 
@@ -870,7 +870,7 @@ func (c *Client) CountContext(ctx context.Context, table, query string, opts Cou
 	if err := validateQueryText(query, opts.QueryMode); err != nil {
 		return nil, err
 	}
-	if err := ensureQueryLengthWithinLimit(query, opts.AndTerms, opts.NotTerms, opts.Filters, opts.FilterConditions, "", c.config.MaxQueryLength); err != nil {
+	if err := ensureQueryLengthWithinLimit(query, opts.AndTerms, opts.NotTerms, opts.Filters, opts.FilterConditions, "", nil, c.config.MaxQueryLength); err != nil {
 		return nil, err
 	}
 

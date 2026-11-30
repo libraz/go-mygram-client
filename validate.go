@@ -86,8 +86,15 @@ func ensureSafeFilters(filters map[string]string) error {
 	return nil
 }
 
+// Tags the server substitutes when a HIGHLIGHT clause names none; they count
+// against max_query_length all the same.
+const (
+	defaultHighlightOpenTag  = "<em>"
+	defaultHighlightCloseTag = "</em>"
+)
+
 // calculateQueryExpressionLength calculates the total character count of a query expression.
-func calculateQueryExpressionLength(query string, andTerms, notTerms []string, filters map[string]string, conditions []FilterCondition, sortColumn string) int {
+func calculateQueryExpressionLength(query string, andTerms, notTerms []string, filters map[string]string, conditions []FilterCondition, sortColumn string, highlight *HighlightOptions) int {
 	length := len([]rune(query))
 	for _, t := range andTerms {
 		length += len([]rune(t))
@@ -107,15 +114,22 @@ func calculateQueryExpressionLength(query string, andTerms, notTerms []string, f
 	if sortColumn != "" {
 		length += len([]rune(sortColumn))
 	}
+	if highlight != nil {
+		if highlight.OpenTag != "" {
+			length += len([]rune(highlight.OpenTag)) + len([]rune(highlight.CloseTag))
+		} else {
+			length += len([]rune(defaultHighlightOpenTag)) + len([]rune(defaultHighlightCloseTag))
+		}
+	}
 	return length
 }
 
 // ensureQueryLengthWithinLimit verifies that the query expression length does not exceed the limit.
-func ensureQueryLengthWithinLimit(query string, andTerms, notTerms []string, filters map[string]string, conditions []FilterCondition, sortColumn string, maxLength int) error {
+func ensureQueryLengthWithinLimit(query string, andTerms, notTerms []string, filters map[string]string, conditions []FilterCondition, sortColumn string, highlight *HighlightOptions, maxLength int) error {
 	if maxLength <= 0 {
 		return nil
 	}
-	length := calculateQueryExpressionLength(query, andTerms, notTerms, filters, conditions, sortColumn)
+	length := calculateQueryExpressionLength(query, andTerms, notTerms, filters, conditions, sortColumn, highlight)
 	if length > maxLength {
 		return &ValidationError{
 			Message: fmt.Sprintf("query expression length (%d) exceeds maximum allowed length of %d characters", length, maxLength),

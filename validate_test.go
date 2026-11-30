@@ -80,6 +80,7 @@ func TestCalculateQueryExpressionLength(t *testing.T) {
 		map[string]string{"status": "1"},
 		nil,
 		"created_at",
+		nil,
 	)
 	// hello=5 + world=5 + test=4 + spam=4 + status=6 + 1=1 + created_at=10 → 35
 	if length != 35 {
@@ -95,6 +96,7 @@ func TestCalculateQueryExpressionLengthCountsFilterConditions(t *testing.T) {
 		nil,
 		[]FilterCondition{{Key: "status", Op: FilterGreaterThan, Value: "1"}},
 		"",
+		nil,
 	)
 	// hello=5 + status=6 + 1=1 → 12
 	if length != 12 {
@@ -104,19 +106,19 @@ func TestCalculateQueryExpressionLengthCountsFilterConditions(t *testing.T) {
 
 func TestEnsureQueryLengthWithinLimit(t *testing.T) {
 	// Unlimited
-	err := ensureQueryLengthWithinLimit("test", nil, nil, nil, nil, "", 0)
+	err := ensureQueryLengthWithinLimit("test", nil, nil, nil, nil, "", nil, 0)
 	if err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
 
 	// Within limit
-	err = ensureQueryLengthWithinLimit("test", nil, nil, nil, nil, "", 128)
+	err = ensureQueryLengthWithinLimit("test", nil, nil, nil, nil, "", nil, 128)
 	if err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
 
 	// Exceeds limit
-	err = ensureQueryLengthWithinLimit("test", nil, nil, nil, nil, "", 3)
+	err = ensureQueryLengthWithinLimit("test", nil, nil, nil, nil, "", nil, 3)
 	if err == nil {
 		t.Error("expected error")
 	}
@@ -450,5 +452,30 @@ func TestParseTableIdentity(t *testing.T) {
 				t.Errorf("ParseTableIdentity = (%q, %q), want (%q, %q)", db, tbl, tt.wantDB, tt.wantTbl)
 			}
 		})
+	}
+}
+
+// The server counts HIGHLIGHT tags against max_query_length, using the default
+// <em> / </em> (9 code points) when the clause names none.
+func TestSearchCountsHighlightTagsAgainstQueryLength(t *testing.T) {
+	c := NewClient("127.0.0.1:1")
+
+	c.config.MaxQueryLength = 10 // "go" (2) + "<em></em>" (9) = 11
+	_, err := c.Search("t", "go", SearchOptions{Highlight: &HighlightOptions{}})
+	expectValidationError(t, err)
+	_, err = c.SearchWithHighlights("t", "go", SearchOptions{})
+	expectValidationError(t, err)
+
+	c.config.MaxQueryLength = 8 // "go" (2) + "<b></b>" (7) = 9
+	_, err = c.Search("t", "go", SearchOptions{Highlight: &HighlightOptions{OpenTag: "<b>", CloseTag: "</b>"}})
+	expectValidationError(t, err)
+}
+
+func TestSearchHighlightAtQueryLengthLimitPassesValidation(t *testing.T) {
+	c := NewClient("127.0.0.1:1")
+	c.config.MaxQueryLength = 11
+	_, err := c.Search("t", "go", SearchOptions{Highlight: &HighlightOptions{}})
+	if _, ok := err.(*ValidationError); ok {
+		t.Fatalf("length 11 at limit 11 was refused: %v", err)
 	}
 }
