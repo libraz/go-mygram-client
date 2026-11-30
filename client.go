@@ -563,6 +563,12 @@ func (c *Client) SearchContext(ctx context.Context, table, query string, opts Se
 	if err := validateQueryMode(opts.QueryMode); err != nil {
 		return nil, err
 	}
+	if err := validateQueryText(query, opts.QueryMode); err != nil {
+		return nil, err
+	}
+	if err := validateMatchAllClauses(opts); err != nil {
+		return nil, err
+	}
 	if err := validateSort(opts.SortColumn, opts.SortPrimaryKey); err != nil {
 		return nil, err
 	}
@@ -576,14 +582,8 @@ func (c *Client) SearchContext(ctx context.Context, table, query string, opts Se
 		return nil, err
 	}
 
-	// A boolean query is the caller's own expression and goes on the wire
-	// verbatim so the server's AST parser sees its AND / OR / NOT operators and
-	// parentheses; literal text is quoted so the same words stay data.
-	searchText := escapeQueryString(query)
-	if opts.QueryMode == QueryBoolean {
-		searchText = query
-	}
-	parts := []string{"SEARCH", table, searchText}
+	parts := []string{"SEARCH", table}
+	appendSearchExpression(&parts, query, opts.QueryMode)
 
 	for _, term := range opts.AndTerms {
 		parts = append(parts, "AND", escapeQueryString(term))
@@ -659,7 +659,9 @@ func (c *Client) SearchRawContext(ctx context.Context, table, rawQuery string, o
 	if err := validateTableName(table); err != nil {
 		return nil, err
 	}
-	if rawQuery == "" {
+	// A blank expression would reach the server as no search text, which a
+	// MygramDB >= v1.14 server answers with every row.
+	if isBlank(rawQuery) {
 		return nil, &ValidationError{Message: "rawQuery must not be empty"}
 	}
 	if err := ensureSafeValue(rawQuery, "rawQuery"); err != nil {
@@ -697,6 +699,22 @@ func (c *Client) SearchRawWithHighlightsContext(ctx context.Context, table, rawQ
 		opts.Highlight = &HighlightOptions{}
 	}
 	return c.SearchRawContext(ctx, table, rawQuery, opts)
+}
+
+// appendSearchExpression appends the search text that follows the table name.
+// A boolean query is the caller's own expression and goes on the wire verbatim
+// so the server's AST parser sees its AND / OR / NOT operators and
+// parentheses; literal text is quoted so the same words stay data. Match-all
+// sends nothing, which the server reads as a query without search text.
+func appendSearchExpression(parts *[]string, query string, mode QueryMode) {
+	switch mode {
+	case QueryMatchAll:
+		return
+	case QueryBoolean:
+		*parts = append(*parts, query)
+	default:
+		*parts = append(*parts, escapeQueryString(query))
+	}
 }
 
 // appendHighlightClause appends the HIGHLIGHT clause (and its TAG /
@@ -740,7 +758,10 @@ func appendFilters(parts *[]string, filters map[string]string, conditions []Filt
 		}
 	}
 	for _, cond := range conditions {
-		*parts = append(*parts, "FILTER", cond.Key, cond.Op.wire(), escapeQueryString(cond.Value))
+		*parts = append(*parts, "FILTER", cond.Key, cond.Op.wire())
+		if cond.Op.takesValue() {
+			*parts = append(*parts, escapeQueryString(cond.Value))
+		}
 	}
 }
 
@@ -846,12 +867,15 @@ func (c *Client) CountContext(ctx context.Context, table, query string, opts Cou
 	if err := validateQueryMode(opts.QueryMode); err != nil {
 		return nil, err
 	}
-
-	searchText := escapeQueryString(query)
-	if opts.QueryMode == QueryBoolean {
-		searchText = query
+	if err := validateQueryText(query, opts.QueryMode); err != nil {
+		return nil, err
 	}
-	parts := []string{"COUNT", table, searchText}
+	if err := ensureQueryLengthWithinLimit(query, opts.AndTerms, opts.NotTerms, opts.Filters, opts.FilterConditions, "", c.config.MaxQueryLength); err != nil {
+		return nil, err
+	}
+
+	parts := []string{"COUNT", table}
+	appendSearchExpression(&parts, query, opts.QueryMode)
 	for _, term := range opts.AndTerms {
 		parts = append(parts, "AND", escapeQueryString(term))
 	}

@@ -98,7 +98,8 @@ type ClientConfig struct {
 }
 
 // QueryMode selects how the search text of a SEARCH or COUNT is interpreted
-// (MygramDB >= v1.9).
+// (MygramDB >= v1.9). Outside QueryMatchAll, a query that is empty or only
+// whitespace is rejected before it is sent.
 type QueryMode uint8
 
 const (
@@ -113,6 +114,13 @@ const (
 	// sorting, fuzzy matching or highlights; SearchRaw remains the compact
 	// expression-only entry point.
 	QueryBoolean
+
+	// QueryMatchAll sends no search text, so the request covers every indexed
+	// row, narrowed by its filters and NOT terms (MygramDB >= v1.14). The
+	// query must be empty, and Highlight, Fuzzy and a "_score" sort are
+	// rejected because they need search text. AND terms, if given, act as the
+	// search terms, as they do on the server.
+	QueryMatchAll
 )
 
 // FilterOp is the comparison operator of a typed filter condition
@@ -128,11 +136,29 @@ const (
 	FilterGreaterThanOrEqual
 	FilterLessThan
 	FilterLessThanOrEqual
+
+	// FilterIsNull matches a row with no stored value for the column, which
+	// includes a value the server could not convert to the filter's type at
+	// ingest (MygramDB >= v1.14). It takes no Value.
+	FilterIsNull
+
+	// FilterIsNotNull matches a row with a stored value for the column
+	// (MygramDB >= v1.14). It takes no Value.
+	FilterIsNotNull
 )
+
+// takesValue reports whether the operator is followed by a value token.
+func (o FilterOp) takesValue() bool {
+	return o != FilterIsNull && o != FilterIsNotNull
+}
 
 // wire returns the operator's protocol token.
 func (o FilterOp) wire() string {
 	switch o {
+	case FilterIsNull:
+		return "IS NULL"
+	case FilterIsNotNull:
+		return "IS NOT NULL"
 	case FilterNotEqual:
 		return "!="
 	case FilterGreaterThan:
@@ -150,7 +176,7 @@ func (o FilterOp) wire() string {
 
 // valid reports whether the operator is one of the defined constants.
 func (o FilterOp) valid() bool {
-	return o <= FilterLessThanOrEqual
+	return o <= FilterIsNotNull
 }
 
 // FilterCondition is a filter with an explicit comparison operator
@@ -164,7 +190,8 @@ type FilterCondition struct {
 	// Op is the comparison operator. The zero value is FilterEqual.
 	Op FilterOp
 
-	// Value is the compared value. It is quoted on the wire as needed.
+	// Value is the compared value. It is quoted on the wire as needed. It
+	// must be empty for FilterIsNull and FilterIsNotNull.
 	Value string
 }
 
@@ -250,8 +277,9 @@ type SearchOptions struct {
 	FilterConditions []FilterCondition
 
 	// QueryMode selects literal (default) or boolean interpretation of the
-	// search text. Requires MygramDB >= v1.9 for a boolean query combined with
-	// filters, sorting, fuzzy matching or highlights.
+	// search text, or QueryMatchAll for a search without text. Requires
+	// MygramDB >= v1.9 for a boolean query combined with filters, sorting,
+	// fuzzy matching or highlights, and >= v1.14 for QueryMatchAll.
 	QueryMode QueryMode
 
 	// SortColumn is the column name to sort by.
@@ -344,7 +372,7 @@ type CountOptions struct {
 	FilterConditions []FilterCondition
 
 	// QueryMode selects literal (default) or boolean interpretation of the
-	// count text.
+	// count text, or QueryMatchAll to count without text (MygramDB >= v1.14).
 	QueryMode QueryMode
 }
 
@@ -423,6 +451,12 @@ type ServerInfo struct {
 	// (MygramDB >= v1.10), evaluated from the same inputs as the HTTP
 	// readiness endpoint. It is empty on older servers.
 	Readiness string
+
+	// ReadinessReason says why the server is not ready, such as "Initial load
+	// is in progress" (MygramDB >= v1.13). It is the same text as the HTTP
+	// readiness endpoint's reason, and empty when the server is ready or
+	// predates the field.
+	ReadinessReason string
 }
 
 // Ready reports whether the server declared itself ready to serve requests.

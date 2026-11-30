@@ -335,6 +335,8 @@ func parseInfoResponse(response string) (*ServerInfo, error) {
 			info.DataInitialized = value == "true"
 		case "readiness":
 			info.Readiness = value
+		case "readiness_reason":
+			info.ReadinessReason = value
 		case "uptime_seconds":
 			info.UptimeSeconds, _ = strconv.Atoi(value)
 		case "total_requests":

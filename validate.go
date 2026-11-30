@@ -186,6 +186,11 @@ func validateFilters(filters map[string]string, conditions []FilterCondition) er
 				Message: fmt.Sprintf("invalid filter operator %d in filterConditions[%d]", cond.Op, i),
 			}
 		}
+		if !cond.Op.takesValue() && cond.Value != "" {
+			return &ValidationError{
+				Message: fmt.Sprintf("filterConditions[%d]: IS NULL and IS NOT NULL take no value", i),
+			}
+		}
 		if err := ensureSafeValue(cond.Value, fmt.Sprintf("filterConditions[%d].value", i)); err != nil {
 			return err
 		}
@@ -215,8 +220,47 @@ func validateSort(sortColumn string, primaryKey PrimaryKeySort) error {
 // validateQueryMode rejects a mode outside the defined constants, so an
 // uninitialized or miscast value cannot silently fall back to literal search.
 func validateQueryMode(mode QueryMode) error {
-	if mode != QueryLiteral && mode != QueryBoolean {
+	if mode != QueryLiteral && mode != QueryBoolean && mode != QueryMatchAll {
 		return &ValidationError{Message: fmt.Sprintf("invalid query mode %d", mode)}
+	}
+	return nil
+}
+
+// isBlank reports whether text is empty or holds only the whitespace the
+// server's tokenizer splits on.
+func isBlank(text string) bool {
+	for _, r := range text {
+		if !isWireWhitespace(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// validateQueryText checks the query against its mode. A blank query outside
+// QueryMatchAll would reach the server as no search text at all, which a
+// MygramDB >= v1.14 server answers with every row.
+func validateQueryText(query string, mode QueryMode) error {
+	if mode == QueryMatchAll {
+		if query != "" {
+			return &ValidationError{Message: "query must be empty in match-all mode"}
+		}
+		return nil
+	}
+	if isBlank(query) {
+		return &ValidationError{Message: "query must not be empty; use QueryMatchAll to list every row"}
+	}
+	return nil
+}
+
+// validateMatchAllClauses rejects the clauses the server refuses without
+// search text.
+func validateMatchAllClauses(opts SearchOptions) error {
+	if opts.QueryMode != QueryMatchAll {
+		return nil
+	}
+	if opts.Highlight != nil || opts.Fuzzy > 0 || opts.SortColumn == "_score" {
+		return &ValidationError{Message: "highlight, fuzzy and sort by _score require search text"}
 	}
 	return nil
 }

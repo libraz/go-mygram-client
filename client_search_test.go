@@ -242,14 +242,6 @@ func TestSearchBothZeroEmitsDefaultLimit(t *testing.T) {
 	}
 }
 
-func TestSearchEmptyQueryQuotedOnWire(t *testing.T) {
-	cmd := captureSearchCommand(t, "", SearchOptions{Limit: 10})
-	// The query token between table and the next clause must be the explicit ""
-	if !strings.Contains(cmd, `SEARCH threads ""`) {
-		t.Errorf("expected SEARCH threads \"\" in command, got %q", cmd)
-	}
-}
-
 func TestSearchQueryWithSpaceQuoted(t *testing.T) {
 	cmd := captureSearchCommand(t, "hello world", SearchOptions{Limit: 10})
 	if !strings.Contains(cmd, `SEARCH threads "hello world"`) {
