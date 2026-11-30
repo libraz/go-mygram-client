@@ -100,6 +100,30 @@ resp, err := client.Search("articles", "alpha AND (beta OR gamma)", mygram.Searc
 })
 ```
 
+`QueryMode: mygram.QueryMatchAll` sends no search text, so the request lists
+every indexed row the filters and `NotTerms` admit (MygramDB 1.14 or later).
+The query must be `""`, and `Highlight`, `Fuzzy` and `SortColumn: "_score"`
+are rejected because they need search text. `FilterIsNull` and
+`FilterIsNotNull` test whether a row has a stored value for the column and take
+no `Value`; a value the server could not convert at ingest counts as no value.
+
+```go
+page, err := client.Search("articles", "", mygram.SearchOptions{
+    QueryMode: mygram.QueryMatchAll,
+    FilterConditions: []mygram.FilterCondition{
+        {Key: "status", Op: mygram.FilterEqual, Value: "1"},
+        {Key: "deleted_at", Op: mygram.FilterIsNull},
+    },
+    SortPrimaryKey: mygram.PrimaryKeySortDesc,
+    Limit:          50,
+})
+```
+
+In `QueryLiteral` and `QueryBoolean` mode, a query that is empty or holds only
+whitespace (ASCII or Unicode `White_Space`) is a `*ValidationError` before
+anything is sent: a 1.14 server would read it as no search text and match every
+row. `SearchRaw` applies the same rule to its expression.
+
 #### SearchRaw
 
 Sends a pre-built boolean expression verbatim, unquoted (MygramDB 1.8 or
@@ -124,6 +148,10 @@ cnt, _ := client.Count("articles", "machine learning", mygram.CountOptions{
 })
 fmt.Println(cnt.Count)
 ```
+
+`CountOptions` accepts the same terms, filters and query modes as
+`SearchOptions`, so `QueryMode: mygram.QueryMatchAll` counts every row the
+filters admit (MygramDB 1.14 or later).
 
 #### Facet
 
@@ -157,6 +185,8 @@ func (c *Client) GetConfig() (string, error)
 `Info` returns version, uptime, document count, the table list, and — on a
 server running MygramDB 1.10 or later — the readiness verdict
 (`ServerInfo.DataInitialized`, `ServerInfo.Readiness`, `ServerInfo.Ready()`).
+From MygramDB 1.13, an unready server also reports why in
+`ServerInfo.ReadinessReason`, for example `Initial load is in progress`.
 `GetConfig` returns the server configuration as a raw YAML string.
 
 ### Replication
@@ -352,7 +382,7 @@ type SearchOptions struct {
     Highlight  *HighlightOptions // enable HIGHLIGHT when non-nil
 
     FilterConditions []FilterCondition // filters with a comparison operator (MygramDB 1.9+)
-    QueryMode        QueryMode         // QueryLiteral (default) or QueryBoolean (MygramDB 1.9+)
+    QueryMode        QueryMode         // QueryLiteral (default), QueryBoolean (MygramDB 1.9+) or QueryMatchAll (1.14+)
     SortPrimaryKey   PrimaryKeySort    // primary-key ordering with no sort column
 }
 ```
@@ -392,6 +422,7 @@ type QueryMode uint8
 const (
     QueryLiteral QueryMode = iota // quote the text; reserved words stay data (default)
     QueryBoolean                  // send verbatim; AND / OR / NOT and parentheses are operators
+    QueryMatchAll                 // send no search text; every row the filters admit (MygramDB 1.14+)
 )
 
 type FilterOp uint8
@@ -403,12 +434,14 @@ const (
     FilterGreaterThanOrEqual    // ">="
     FilterLessThan              // "<"
     FilterLessThanOrEqual       // "<="
+    FilterIsNull                // "IS NULL", no value (MygramDB 1.14+)
+    FilterIsNotNull             // "IS NOT NULL", no value (MygramDB 1.14+)
 )
 
 type FilterCondition struct {
     Key   string   // filter column; sent unquoted, so it must be an identifier
     Op    FilterOp // default FilterEqual
-    Value string
+    Value string   // must be empty for FilterIsNull / FilterIsNotNull
 }
 ```
 
@@ -447,7 +480,7 @@ type CountOptions struct {
     NotTerms         []string
     Filters          map[string]string
     FilterConditions []FilterCondition // comparison filters (MygramDB 1.9+)
-    QueryMode        QueryMode         // QueryLiteral (default) or QueryBoolean (MygramDB 1.9+)
+    QueryMode        QueryMode         // QueryLiteral (default), QueryBoolean (MygramDB 1.9+) or QueryMatchAll (1.14+)
 }
 ```
 
@@ -509,6 +542,7 @@ type ServerInfo struct {
     Tables            []string
     DataInitialized   bool   // initial index state built (MygramDB 1.10+)
     Readiness         string // "ready" or "not_ready" (MygramDB 1.10+); empty on older servers
+    ReadinessReason   string // why the server is not ready (MygramDB 1.13+); empty when ready
 }
 
 func (i *ServerInfo) Ready() bool // Readiness == "ready"
@@ -598,6 +632,11 @@ func ServerErrorCode(err error) (ErrorCode, bool)
 the server returns *before* executing the command, so re-issuing is safe even
 for a state-changing one. A `Pool` retries exactly these under its normal
 backoff; every other code is deterministic and is surfaced immediately.
+From MygramDB 1.13 the server opens its port before the initial load, and a
+read of a table with no initial data yet returns 6029 until the table is
+loaded. A table that is never loaded keeps returning 6029, so a retry budget
+ends in that error; gate traffic on `Info().Ready()` rather than on a
+successful `Connect`.
 
 Named constants cover the codes a client can act on (`ErrCodeTableNotFound`,
 `ErrCodePermissionDenied`, `ErrCodeQuerySyntaxError`, …). Any `uint16` may

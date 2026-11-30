@@ -200,6 +200,21 @@ client.Search("articles", "golang", mygram.SearchOptions{
 `Filters` は `map` のため、複数のフィルタを指定した場合、ワイヤ上の `FILTER` 句
 の相対順序は保証されません。
 
+### 検索テキストなし
+
+`QueryMode: mygram.QueryMatchAll` はコマンドに検索テキストを含めません。
+MygramDB 1.14 以降はこれを、フィルタで絞り込んだ索引済みの全行として扱います。
+存在判定の演算子はワイヤ上に値を送りません。
+
+```go
+client.Search("articles", "", mygram.SearchOptions{
+    QueryMode:        mygram.QueryMatchAll,
+    FilterConditions: []mygram.FilterCondition{{Key: "deleted_at", Op: mygram.FilterIsNull}},
+    Limit:            20,
+})
+// SEARCH articles FILTER deleted_at IS NULL LIMIT 20
+```
+
 ### ページネーション
 
 `Limit` と `Offset` は MySQL 形式の `LIMIT` にコンパイルされます。

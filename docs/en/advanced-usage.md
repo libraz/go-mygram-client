@@ -519,6 +519,12 @@ Both fields are absent on older servers, where `Readiness` is empty and
 `Ready()` is false — so gate traffic on it only where MygramDB 1.10 or later
 is known to be deployed.
 
+MygramDB 1.13 or later opens its port before the initial load and adds
+`info.ReadinessReason` while it is not ready: `Initial load is in progress`,
+`Initial load failed and will be retried`, `Initial load failed and needs
+operator action` or `Initial data has not been loaded`. Until a table has
+initial data, reads of it return `ErrCodeServerNotReady` (6029).
+
 ## Error Codes
 
 Every `ERROR` frame carries a numeric code, exposed as `ServerError.Code`

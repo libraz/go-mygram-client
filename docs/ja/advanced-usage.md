@@ -515,6 +515,13 @@ if !info.Ready() {
 `Ready()` は false になります。したがって、MygramDB 1.10 以降の配備だと
 分かっている場合にのみ、これでトラフィックを制御してください。
 
+MygramDB 1.13 以降のサーバーは初期ロードの前にポートを開き、準備ができていない
+間は `info.ReadinessReason` に理由を返します。理由は `Initial load is in
+progress`、`Initial load failed and will be retried`、`Initial load failed and
+needs operator action`、`Initial data has not been loaded` のいずれかです。
+初期データがまだないテーブルの読み取りは `ErrCodeServerNotReady`（6029）を
+返します。
+
 ## エラーコード
 
 すべての `ERROR` フレームは数値コードを伴い、`ServerError.Code` として公開され

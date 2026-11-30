@@ -103,6 +103,30 @@ resp, err := client.Search("articles", "alpha AND (beta OR gamma)", mygram.Searc
 })
 ```
 
+`QueryMode: mygram.QueryMatchAll` を指定すると検索テキストを送らず、
+フィルタと `NotTerms` を満たす索引済みの全行を返します（MygramDB 1.14 以降）。
+クエリは `""` でなければならず、検索テキストを必要とする `Highlight`、
+`Fuzzy`、`SortColumn: "_score"` は拒否されます。`FilterIsNull` と
+`FilterIsNotNull` は、その列に格納値があるかどうかを判定し、`Value` を取りません。
+取り込み時にサーバーが型変換できなかった値は、値なしとして扱われます。
+
+```go
+page, err := client.Search("articles", "", mygram.SearchOptions{
+    QueryMode: mygram.QueryMatchAll,
+    FilterConditions: []mygram.FilterCondition{
+        {Key: "status", Op: mygram.FilterEqual, Value: "1"},
+        {Key: "deleted_at", Op: mygram.FilterIsNull},
+    },
+    SortPrimaryKey: mygram.PrimaryKeySortDesc,
+    Limit:          50,
+})
+```
+
+`QueryLiteral` と `QueryBoolean` では、空または空白（ASCII と Unicode の
+`White_Space`）だけのクエリは送信前に `*ValidationError` になります。
+1.14 のサーバーはこれを検索テキストなしと解釈し、全行に一致させるためです。
+`SearchRaw` の式にも同じ規則を適用します。
+
 #### SearchRaw
 
 構築済みのブール式をそのまま（引用符なしで）送り（MygramDB 1.8 以降）、
@@ -127,6 +151,10 @@ cnt, _ := client.Count("articles", "machine learning", mygram.CountOptions{
 })
 fmt.Println(cnt.Count)
 ```
+
+`CountOptions` は `SearchOptions` と同じ語、フィルタ、クエリモードを受け付けます。
+`QueryMode: mygram.QueryMatchAll` を指定すると、フィルタを満たす全行を数えます
+（MygramDB 1.14 以降）。
 
 #### Facet
 
@@ -158,7 +186,9 @@ func (c *Client) GetConfig() (string, error)
 
 `Info` はバージョン、稼働時間、ドキュメント数、テーブル一覧を返し、MygramDB
 1.10 以降のサーバーではレディネスの判定（`ServerInfo.DataInitialized`、
-`ServerInfo.Readiness`、`ServerInfo.Ready()`）も返します。`GetConfig` は
+`ServerInfo.Readiness`、`ServerInfo.Ready()`）も返します。MygramDB 1.13 以降、
+準備ができていないサーバーはその理由（例: `Initial load is in progress`）を
+`ServerInfo.ReadinessReason` で返します。`GetConfig` は
 サーバー設定を生の YAML 文字列として返します。
 
 ### レプリケーション
@@ -354,7 +384,7 @@ type SearchOptions struct {
     Highlight  *HighlightOptions // enable HIGHLIGHT when non-nil
 
     FilterConditions []FilterCondition // filters with a comparison operator (MygramDB 1.9+)
-    QueryMode        QueryMode         // QueryLiteral (default) or QueryBoolean (MygramDB 1.9+)
+    QueryMode        QueryMode         // QueryLiteral (default), QueryBoolean (MygramDB 1.9+) or QueryMatchAll (1.14+)
     SortPrimaryKey   PrimaryKeySort    // primary-key ordering with no sort column
 }
 ```
@@ -394,6 +424,7 @@ type QueryMode uint8
 const (
     QueryLiteral QueryMode = iota // quote the text; reserved words stay data (default)
     QueryBoolean                  // send verbatim; AND / OR / NOT and parentheses are operators
+    QueryMatchAll                 // send no search text; every row the filters admit (MygramDB 1.14+)
 )
 
 type FilterOp uint8
@@ -405,12 +436,14 @@ const (
     FilterGreaterThanOrEqual    // ">="
     FilterLessThan              // "<"
     FilterLessThanOrEqual       // "<="
+    FilterIsNull                // "IS NULL", no value (MygramDB 1.14+)
+    FilterIsNotNull             // "IS NOT NULL", no value (MygramDB 1.14+)
 )
 
 type FilterCondition struct {
     Key   string   // filter column; sent unquoted, so it must be an identifier
     Op    FilterOp // default FilterEqual
-    Value string
+    Value string   // must be empty for FilterIsNull / FilterIsNotNull
 }
 ```
 
@@ -448,7 +481,7 @@ type CountOptions struct {
     NotTerms         []string
     Filters          map[string]string
     FilterConditions []FilterCondition // comparison filters (MygramDB 1.9+)
-    QueryMode        QueryMode         // QueryLiteral (default) or QueryBoolean (MygramDB 1.9+)
+    QueryMode        QueryMode         // QueryLiteral (default), QueryBoolean (MygramDB 1.9+) or QueryMatchAll (1.14+)
 }
 ```
 
@@ -510,6 +543,7 @@ type ServerInfo struct {
     Tables            []string
     DataInitialized   bool   // initial index state built (MygramDB 1.10+)
     Readiness         string // "ready" or "not_ready" (MygramDB 1.10+); empty on older servers
+    ReadinessReason   string // why the server is not ready (MygramDB 1.13+); empty when ready
 }
 
 func (i *ServerInfo) Ready() bool // Readiness == "ready"
@@ -599,6 +633,10 @@ func ServerErrorCode(err error) (ErrorCode, bool)
 これらはコマンドを実行する**前**にサーバーが返すため、状態を変えるコマンドで
 あっても再送は安全です。`Pool` は通常のバックオフのもとでこれらだけを再試行し、
 他のコードは決定的な失敗としてそのまま返します。
+MygramDB 1.13 以降のサーバーは初期ロードの前にポートを開き、初期データがまだない
+テーブルの読み取りには、ロードが終わるまで 6029 を返します。ロードされないままの
+テーブルは 6029 を返し続けるため、再試行の上限に達するとそのエラーになります。
+トラフィックの開始は `Connect` の成功ではなく `Info().Ready()` で判定してください。
 
 クライアントが対処しうるコードには名前付き定数があります
 （`ErrCodeTableNotFound`、`ErrCodePermissionDenied`、`ErrCodeQuerySyntaxError`

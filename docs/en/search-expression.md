@@ -200,6 +200,21 @@ client.Search("articles", "golang", mygram.SearchOptions{
 `Filters` is a `map`, so when several filters are supplied the relative order of
 the `FILTER` clauses on the wire is unspecified.
 
+### Without Search Text
+
+`QueryMode: mygram.QueryMatchAll` leaves the search text out of the command,
+which MygramDB 1.14 or later reads as every indexed row, narrowed by the
+filters. The presence operators put no value on the wire:
+
+```go
+client.Search("articles", "", mygram.SearchOptions{
+    QueryMode:        mygram.QueryMatchAll,
+    FilterConditions: []mygram.FilterCondition{{Key: "deleted_at", Op: mygram.FilterIsNull}},
+    Limit:            20,
+})
+// SEARCH articles FILTER deleted_at IS NULL LIMIT 20
+```
+
 ### Pagination
 
 `Limit` and `Offset` compile to MySQL-style `LIMIT`:
