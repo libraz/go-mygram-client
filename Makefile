@@ -9,7 +9,7 @@ test-race:
 	go test -race ./... -count=1
 
 # Run e2e tests against a live MygramDB server.
-# Override the endpoint via MYGRAM_HOST / MYGRAM_PORT (defaults: 127.0.0.1:11016).
+# MYGRAM_PORT is required (no default port); MYGRAM_HOST defaults to 127.0.0.1.
 # A server with api.admin_token set (mandatory from v1.10 on a non-loopback
 # bind) needs MYGRAM_ADMIN_TOKEN so administrative commands can AUTH.
 # To skip the dump or replication round-trip, set

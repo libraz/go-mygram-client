@@ -342,21 +342,19 @@ make coverage   # Generate coverage report
 
 ### エンドツーエンドテスト
 
-`make test-e2e` は、稼働中の MygramDB インスタンスに対してすべての公開メソッドを検証します。テストは `e2e` ビルドタグで分離されているため、デフォルトの `go test ./...`（および CI）はサーバーに接続しません。
+`make test-e2e` は、稼働中の MygramDB インスタンスに対してすべての公開メソッドを検証します。テストは `e2e` ビルドタグで分離されているため、デフォルトの `go test ./...`（および CI）はサーバーに接続しません。スイートはサーバーの状態を変更するため、`MYGRAM_PORT` には既定値がなく、指定せずに実行すると失敗します。
 
 ```bash
-# Default: connect to 127.0.0.1:11016
-make test-e2e
-
-# Override the endpoint
+# Name the server under test (MYGRAM_HOST defaults to 127.0.0.1)
+MYGRAM_PORT=11016 make test-e2e
 MYGRAM_HOST=db.example.com MYGRAM_PORT=11016 make test-e2e
 
 # Authenticate administrative commands (required by a server that
 # binds to a non-loopback address)
-MYGRAM_ADMIN_TOKEN=... make test-e2e
+MYGRAM_PORT=11016 MYGRAM_ADMIN_TOKEN=... make test-e2e
 
 # Skip side-effect heavy suites
-MYGRAM_E2E_SKIP_DUMP=1 MYGRAM_E2E_SKIP_REPLICATION=1 make test-e2e
+MYGRAM_PORT=11016 MYGRAM_E2E_SKIP_DUMP=1 MYGRAM_E2E_SKIP_REPLICATION=1 make test-e2e
 ```
 
 サーバーに到達できない場合、すべての e2e テストはスキップされます（失敗にはなりません）。グローバルなサーバー状態を変更するスイート（レプリケーションの開始／停止、キャッシュの切り替え、ダンプの往復）は、終了時に元の状態を復元します。

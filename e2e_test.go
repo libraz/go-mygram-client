@@ -5,9 +5,11 @@
 //
 // Run:
 //
-//	go test -tags=e2e -count=1 -v ./...
+//	MYGRAM_PORT=<port> go test -tags=e2e -count=1 -v ./...
 //
-// The server endpoint can be overridden via MYGRAM_HOST / MYGRAM_PORT.
+// MYGRAM_PORT names the server under test and has no default: the suite
+// changes server state, so a run without it fails instead of reaching
+// whatever listens on a well-known port. MYGRAM_HOST defaults to 127.0.0.1.
 // Tests that mutate global server state (replication start/stop, cache
 // enable/disable, dump save/load) restore the original state on exit so
 // they remain idempotent. If the server is unreachable, every test is
@@ -26,10 +28,16 @@ import (
 	"time"
 )
 
-const (
-	defaultE2EHost = "127.0.0.1"
-	defaultE2EPort = 11016
-)
+const defaultE2EHost = "127.0.0.1"
+
+// TestMain refuses to start without MYGRAM_PORT, before any test dials.
+func TestMain(m *testing.M) {
+	if port, err := strconv.Atoi(os.Getenv("MYGRAM_PORT")); err != nil || port <= 0 {
+		fmt.Fprintln(os.Stderr, "e2e: MYGRAM_PORT must name the TCP port of the server under test; there is no default")
+		os.Exit(2)
+	}
+	os.Exit(m.Run())
+}
 
 // e2eAddr resolves the server address from MYGRAM_HOST / MYGRAM_PORT.
 func e2eAddr() (string, int) {
@@ -37,12 +45,7 @@ func e2eAddr() (string, int) {
 	if host == "" {
 		host = defaultE2EHost
 	}
-	port := defaultE2EPort
-	if v := os.Getenv("MYGRAM_PORT"); v != "" {
-		if parsed, err := strconv.Atoi(v); err == nil && parsed > 0 {
-			port = parsed
-		}
-	}
+	port, _ := strconv.Atoi(os.Getenv("MYGRAM_PORT")) // validated in TestMain
 	return host, port
 }
 

@@ -5,7 +5,7 @@
 # whole version matrix by e2e/docker/run-matrix.sh.
 #
 #   DB_FLAVOR=mariadb docker compose -f e2e/docker/docker-compose.mariadb.yml up -d --wait
-#   MYGRAM_E2E_SEEDED=1 go test -tags=e2e -count=1 ./...
+#   MYGRAM_E2E_SEEDED=1 MYGRAM_PORT=11016 go test -tags=e2e -count=1 ./...
 #   docker compose -f e2e/docker/docker-compose.mariadb.yml down -v
 #
 # Override the server version with MYGRAMDB_VERSION, the MariaDB version with

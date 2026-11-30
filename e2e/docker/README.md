@@ -16,7 +16,7 @@ Equivalent manual steps:
 
 ```bash
 docker compose -f e2e/docker/docker-compose.yml up -d --wait
-MYGRAM_E2E_SEEDED=1 MYGRAM_ADMIN_TOKEN=e2e_admin_token go test -tags=e2e -count=1 ./...
+MYGRAM_E2E_SEEDED=1 MYGRAM_PORT=11016 MYGRAM_ADMIN_TOKEN=e2e_admin_token go test -tags=e2e -count=1 ./...
 docker compose -f e2e/docker/docker-compose.yml down -v
 ```
 
@@ -110,7 +110,7 @@ which set it as `ClientConfig.AdminToken`. Running the suite by hand against
 this stack needs the variable exported too:
 
 ```bash
-MYGRAM_E2E_SEEDED=1 MYGRAM_ADMIN_TOKEN=e2e_admin_token go test -tags=e2e -count=1 ./...
+MYGRAM_E2E_SEEDED=1 MYGRAM_PORT=11016 MYGRAM_ADMIN_TOKEN=e2e_admin_token go test -tags=e2e -count=1 ./...
 ```
 
 `network.allow_cidrs` covers loopback and the docker bridge range rather than

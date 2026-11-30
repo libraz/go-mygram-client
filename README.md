@@ -383,21 +383,20 @@ make coverage   # Generate coverage report
 
 `make test-e2e` exercises every public method against a running MygramDB
 instance. Tests are gated by the `e2e` build tag, so the default
-`go test ./...` (and CI) never connect to a server.
+`go test ./...` (and CI) never connect to a server. The suite changes server
+state, so `MYGRAM_PORT` has no default and a run without it fails.
 
 ```bash
-# Default: connect to 127.0.0.1:11016
-make test-e2e
-
-# Override the endpoint
+# Name the server under test (MYGRAM_HOST defaults to 127.0.0.1)
+MYGRAM_PORT=11016 make test-e2e
 MYGRAM_HOST=db.example.com MYGRAM_PORT=11016 make test-e2e
 
 # Authenticate administrative commands (required by a server that
 # binds to a non-loopback address)
-MYGRAM_ADMIN_TOKEN=... make test-e2e
+MYGRAM_PORT=11016 MYGRAM_ADMIN_TOKEN=... make test-e2e
 
 # Skip side-effect heavy suites
-MYGRAM_E2E_SKIP_DUMP=1 MYGRAM_E2E_SKIP_REPLICATION=1 make test-e2e
+MYGRAM_PORT=11016 MYGRAM_E2E_SKIP_DUMP=1 MYGRAM_E2E_SKIP_REPLICATION=1 make test-e2e
 ```
 
 If the server is unreachable, every e2e test is skipped (not failed).
