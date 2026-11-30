@@ -135,7 +135,7 @@ page, err := client.Search("articles", "", mygram.SearchOptions{
 下にネストした `OR` グループを含む）。`Search` の AND/NOT 分解では表現できない
 `OR` やグループ化を保つため、
 [`ConvertSearchExpression`](#検索式の関数) と組み合わせて使います。
-`SearchRawWithHighlights` は `HIGHLIGHT` 句を追加します。
+`SearchRawWithHighlights` は `HIGHLIGHT` 句を追加します。生の式は送信前に `MaxQueryLength` を確認しません。サーバーが式を検索テキストとタームに分ける方法は解析経路によって変わるため、上限はサーバーが適用し、長すぎる式には `3005` を返します。
 
 ```go
 raw, _ := mygram.ConvertSearchExpression("python OR (ruby rails)")

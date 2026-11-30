@@ -1126,3 +1126,31 @@ func TestGetRejectsEmptyPrimaryKey(t *testing.T) {
 		t.Fatal("expected an error for an empty primary key")
 	}
 }
+
+// The server enforces max_query_length on raw expressions (3005); the client
+// cannot count them the way the server's parse path does, so it sends them.
+func TestSearchRawIsNotLengthChecked(t *testing.T) {
+	raw := "(alpha OR beta) AND " + strings.Repeat("x", 200)
+	var receivedCmd string
+	addr, cleanup := mockServer(t, func(conn net.Conn) {
+		defer func() { _ = conn.Close() }()
+		buf := make([]byte, 4096)
+		n, _ := conn.Read(buf)
+		receivedCmd = string(buf[:n])
+		_, _ = conn.Write([]byte("OK RESULTS 0\r\n"))
+	})
+	defer cleanup()
+
+	c := NewClient(addr)
+	c.config.MaxQueryLength = 10
+	defer func() { _ = c.Close() }()
+	if err := c.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SearchRaw("threads", raw, SearchRawOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(receivedCmd, raw) {
+		t.Fatalf("raw expression not sent verbatim: %q", receivedCmd)
+	}
+}

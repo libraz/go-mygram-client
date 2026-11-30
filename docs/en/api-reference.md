@@ -132,7 +132,7 @@ later), so the server tokenizes it and its parser interprets `AND` / `OR` /
 `NOT` / parentheses, including `OR` groups nested under `AND`. Pair it with
 [`ConvertSearchExpression`](#search-expression-functions) to preserve `OR` and
 grouping that `Search`'s AND/NOT decomposition cannot express.
-`SearchRawWithHighlights` adds the `HIGHLIGHT` clause.
+`SearchRawWithHighlights` adds the `HIGHLIGHT` clause. `MaxQueryLength` is not checked before sending: how the server splits a raw expression into search text and terms depends on its parse path, so the server enforces the limit and answers `3005` when the expression is too long.
 
 ```go
 raw, _ := mygram.ConvertSearchExpression("python OR (ruby rails)")
