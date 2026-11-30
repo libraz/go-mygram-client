@@ -103,7 +103,8 @@ resp, err := client.Search("articles", "alpha AND (beta OR gamma)", mygram.Searc
 `QueryMode: mygram.QueryMatchAll` sends no search text, so the request lists
 every indexed row the filters and `NotTerms` admit (MygramDB 1.14 or later).
 The query must be `""`, and `Highlight`, `Fuzzy` and `SortColumn: "_score"`
-are rejected because they need search text. `FilterIsNull` and
+are rejected because they need search text. `AndTerms` given in this mode
+are the search terms, so the request searches for them. `FilterIsNull` and
 `FilterIsNotNull` test whether a row has a stored value for the column and take
 no `Value`; a value the server could not convert at ingest counts as no value.
 

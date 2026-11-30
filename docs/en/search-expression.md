@@ -194,17 +194,19 @@ filters are combined by the server, not joined with `AND`:
 client.Search("articles", "golang", mygram.SearchOptions{
     Filters: map[string]string{"status": "published", "lang": "en"},
 })
-// SEARCH articles golang FILTER status = published FILTER lang = en LIMIT 1000
+// SEARCH articles golang FILTER lang = en FILTER status = published LIMIT 1000
 ```
 
-`Filters` is a `map`, so when several filters are supplied the relative order of
-the `FILTER` clauses on the wire is unspecified.
+`Filters` entries are sent in sorted key order, followed by `FilterConditions`
+in slice order, so one set of options always produces the same command.
 
 ### Without Search Text
 
 `QueryMode: mygram.QueryMatchAll` leaves the search text out of the command,
 which MygramDB 1.14 or later reads as every indexed row, narrowed by the
-filters. The presence operators put no value on the wire:
+filters. `AndTerms` given in this mode are sent as `AND` clauses and the server
+uses them as the search terms, so the request is a search for them rather than
+every row. The presence operators put no value on the wire:
 
 ```go
 client.Search("articles", "", mygram.SearchOptions{
@@ -245,7 +247,7 @@ resp, _ := client.Search("articles", "hello world", mygram.SearchOptions{
     Offset:     40,
 })
 // SEARCH articles "hello world" AND programming NOT deprecated
-// FILTER status = published FILTER lang = en SORT created_at DESC LIMIT 40,20
+// FILTER lang = en FILTER status = published SORT created_at DESC LIMIT 40,20
 ```
 
 ## Notes

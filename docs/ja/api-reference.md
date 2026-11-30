@@ -106,7 +106,8 @@ resp, err := client.Search("articles", "alpha AND (beta OR gamma)", mygram.Searc
 `QueryMode: mygram.QueryMatchAll` を指定すると検索テキストを送らず、
 フィルタと `NotTerms` を満たす索引済みの全行を返します（MygramDB 1.14 以降）。
 クエリは `""` でなければならず、検索テキストを必要とする `Highlight`、
-`Fuzzy`、`SortColumn: "_score"` は拒否されます。`FilterIsNull` と
+`Fuzzy`、`SortColumn: "_score"` は拒否されます。このモードで指定した `AndTerms` は
+検索語として扱われ、その語の検索になります。`FilterIsNull` と
 `FilterIsNotNull` は、その列に格納値があるかどうかを判定し、`Value` を取りません。
 取り込み時にサーバーが型変換できなかった値は、値なしとして扱われます。
 

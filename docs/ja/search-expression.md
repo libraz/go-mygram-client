@@ -194,17 +194,18 @@ func smartSearch(client *mygram.Client, table, input string, opts mygram.SearchO
 client.Search("articles", "golang", mygram.SearchOptions{
     Filters: map[string]string{"status": "published", "lang": "en"},
 })
-// SEARCH articles golang FILTER status = published FILTER lang = en LIMIT 1000
+// SEARCH articles golang FILTER lang = en FILTER status = published LIMIT 1000
 ```
 
-`Filters` は `map` のため、複数のフィルタを指定した場合、ワイヤ上の `FILTER` 句
-の相対順序は保証されません。
+`Filters` のエントリはキーのソート順に送られ、その後に `FilterConditions` が
+スライスの順で続きます。そのため、同じオプションからは常に同じコマンドが作られます。
 
 ### 検索テキストなし
 
 `QueryMode: mygram.QueryMatchAll` はコマンドに検索テキストを含めません。
 MygramDB 1.14 以降はこれを、フィルタで絞り込んだ索引済みの全行として扱います。
-存在判定の演算子はワイヤ上に値を送りません。
+このモードで `AndTerms` を指定すると `AND` 句として送られ、サーバーはそれを検索語として
+扱うため、全行ではなくその語の検索になります。存在判定の演算子はワイヤ上に値を送りません。
 
 ```go
 client.Search("articles", "", mygram.SearchOptions{
@@ -245,7 +246,7 @@ resp, _ := client.Search("articles", "hello world", mygram.SearchOptions{
     Offset:     40,
 })
 // SEARCH articles "hello world" AND programming NOT deprecated
-// FILTER status = published FILTER lang = en SORT created_at DESC LIMIT 40,20
+// FILTER lang = en FILTER status = published SORT created_at DESC LIMIT 40,20
 ```
 
 ## 補足
