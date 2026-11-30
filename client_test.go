@@ -58,14 +58,14 @@ func TestNewClientWithConfig(t *testing.T) {
 }
 
 func TestIsConnected(t *testing.T) {
-	c := NewClient("localhost:11016")
+	c := NewClient("127.0.0.1:1")
 	if c.IsConnected() {
 		t.Error("should not be connected")
 	}
 }
 
 func TestSendCommandNotConnected(t *testing.T) {
-	c := NewClient("localhost:11016")
+	c := NewClient("127.0.0.1:1")
 	_, err := c.SendCommand("INFO")
 	if err == nil {
 		t.Error("expected error")

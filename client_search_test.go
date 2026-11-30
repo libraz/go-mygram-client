@@ -184,7 +184,7 @@ func TestClientSearchCommandFormat(t *testing.T) {
 }
 
 func TestClientValidation(t *testing.T) {
-	c := NewClient("localhost:11016")
+	c := NewClient("127.0.0.1:1") // nothing listens; validation runs before any dial
 
 	t.Run("empty table name", func(t *testing.T) {
 		_, err := c.Search("", "test", SearchOptions{})
