@@ -45,7 +45,7 @@ services:
       start_period: 30s
 
   mygramdb:
-    image: ghcr.io/libraz/mygram-db:${MYGRAMDB_VERSION:-1.12.0}
+    image: ${MYGRAMDB_IMAGE:-ghcr.io/libraz/mygram-db:${MYGRAMDB_VERSION:-1.14.0}}
     depends_on:
       mariadb:
         condition: service_healthy
@@ -62,8 +62,8 @@ services:
     volumes:
       - ./mygramdb-mariadb.yaml:/etc/mygramdb/config.yaml:ro
     ports:
-      - "${MYGRAM_PORT:-11016}:11016"   # TCP protocol (used by the client)
-      - "${MYGRAM_HTTP_PORT:-18080}:8080"  # HTTP API / health probes
+      - "127.0.0.1:${MYGRAM_PORT:-11016}:11016"   # TCP protocol (used by the client)
+      - "127.0.0.1:${MYGRAM_HTTP_PORT:-18080}:8080"  # HTTP API / health probes
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/health/ready || exit 1"]
       interval: 5s
