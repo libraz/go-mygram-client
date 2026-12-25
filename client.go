@@ -475,16 +475,14 @@ func (c *Client) finishCommand(ctx context.Context, timeout time.Duration, ctxDe
 }
 
 // readResponse reads a complete response on the client's current connection.
-// A failure other than a timeout leaves the connection unusable, so it is
-// closed and cleared here; a timeout leaves the socket intact for the caller
-// to classify.
+// Any failure, a timeout included, closes and clears the connection: the rest
+// of the reply may still arrive and would be read as the answer to the next
+// command.
 func (c *Client) readResponse(timeout time.Duration, frame *responseFrame) (string, error) {
 	response, err := c.readFrom(c.conn, timeout, frame)
 	if err != nil {
-		if _, isTimeout := err.(*TimeoutError); !isTimeout {
-			_ = c.conn.Close()
-			c.conn = nil
-		}
+		_ = c.conn.Close()
+		c.conn = nil
 		return "", err
 	}
 	return response, nil
@@ -598,7 +596,7 @@ func (c *Client) SearchContext(ctx context.Context, table, query string, opts Se
 		if opts.SortDesc {
 			dir = "DESC"
 		}
-		parts = append(parts, "SORT", opts.SortColumn, dir)
+		parts = append(parts, "SORT", sortColumnToWire(opts.SortColumn), dir)
 	case opts.SortPrimaryKey != PrimaryKeySortDefault:
 		// The column-less shorthand orders by primary key. Omitting the clause
 		// selects the same descending default, so only an explicit request
@@ -1071,7 +1069,10 @@ func (c *Client) waitForDumpSave(ctx context.Context, startedPath string) (strin
 	defer ticker.Stop()
 	for {
 		status, err := c.DumpStatusContext(waitCtx)
-		if err != nil {
+		if code, _ := ServerErrorCode(err); code == ErrCodeServerBusy {
+			// A rate-limited poll says nothing about the dump.
+			status = &DumpStatus{}
+		} else if err != nil {
 			return "", err
 		}
 		// DUMP STATUS is server-wide: only a terminal record for the file this
@@ -1287,6 +1288,9 @@ func (c *Client) Sync(table string) (string, error) {
 // SyncContext is the context-aware variant of Sync.
 func (c *Client) SyncContext(ctx context.Context, table string) (string, error) {
 	if err := validateTableName(table); err != nil {
+		return "", err
+	}
+	if err := validateSyncTable(table); err != nil {
 		return "", err
 	}
 	return c.SendCommandContext(ctx, "SYNC "+table)

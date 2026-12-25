@@ -537,3 +537,30 @@ func TestFacetWithoutTotalLeavesALeadingBlankLine(t *testing.T) {
 		t.Errorf("Count = %d, want 7", got.Count)
 	}
 }
+
+// TestBeginResponseFrameHighlightClause covers where the server looks for a
+// HIGHLIGHT clause after operands whose length depends on their words.
+func TestBeginResponseFrameHighlightClause(t *testing.T) {
+	cases := []struct {
+		command string
+		want    bool
+	}{
+		{"SEARCH t k FILTER a IS NULL HIGHLIGHT", true},
+		{"SEARCH t k FILTER a is not null HIGHLIGHT LIMIT 10", true},
+		{"SEARCH t k FILTER a IS NOT NULL FILTER b = 1 HIGHLIGHT", true},
+		{`SEARCH t k FILTER a = "NULL" HIGHLIGHT`, true},
+		{"SEARCH t k FILTER a IS NOT NULL LIMIT 10", false},
+		{`SEARCH t k SORT "by" ASC HIGHLIGHT`, true},
+		{`SEARCH t k SORT "desc" DESC HIGHLIGHT`, true},
+		{"SEARCH t k SORT BY a DESC HIGHLIGHT", true},
+		{"SEARCH t k SORT DESC HIGHLIGHT", true},
+		{"SEARCH t k AND main() NOT x HIGHLIGHT", true},
+		{"SEARCH t k AND main() NOT HIGHLIGHT", false},
+		{"SEARCH t k AND (a OR b) HIGHLIGHT", true},
+	}
+	for _, tc := range cases {
+		if got := beginResponseFrame(tc.command, false).highlight; got != tc.want {
+			t.Errorf("%s: highlight = %v, want %v", tc.command, got, tc.want)
+		}
+	}
+}

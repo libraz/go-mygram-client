@@ -317,22 +317,27 @@ func (p *exprParser) captureTopLevelOrGroup() (string, error) {
 	var sb strings.Builder
 	previous := exprTokEnd
 	pendingNot := false
+	pendingPrefix := false
+	danglingPrefix := &ValidationError{Message: "expected term after '+' or '-'"}
 
 	for p.current.typ != exprTokEnd {
 		switch p.current.typ {
 		case exprTokOr:
+			if pendingPrefix {
+				return "", danglingPrefix
+			}
 			if previous == exprTokEnd || previous == exprTokOr {
 				return "", &ValidationError{Message: "unexpected 'OR' operator"}
 			}
-			pendingNot = false
 			sb.WriteString(" OR ")
 			previous = exprTokOr
 			p.advance()
 		case exprTokPlus, exprTokMinus:
-			if previous == exprTokEnd || previous == exprTokOr {
+			if previous == exprTokOr {
 				return "", &ValidationError{Message: "expected term next to 'OR'"}
 			}
 			pendingNot = p.current.typ == exprTokMinus
+			pendingPrefix = true
 			p.advance()
 		case exprTokRParen:
 			return "", &ValidationError{Message: "unexpected ')'"}
@@ -361,6 +366,7 @@ func (p *exprParser) captureTopLevelOrGroup() (string, error) {
 				sb.WriteString("NOT ")
 				pendingNot = false
 			}
+			pendingPrefix = false
 			sb.WriteString(operand)
 			if isGroup {
 				previous = exprTokRParen
@@ -370,6 +376,9 @@ func (p *exprParser) captureTopLevelOrGroup() (string, error) {
 		}
 	}
 
+	if pendingPrefix {
+		return "", danglingPrefix
+	}
 	if previous == exprTokOr {
 		return "", &ValidationError{Message: "expected term after 'OR'"}
 	}

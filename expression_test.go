@@ -727,3 +727,22 @@ func TestMultibyteTermsAreNotSplitOnTrailingA0Byte(t *testing.T) {
 		t.Errorf("ConvertSearchExpression = %q", got)
 	}
 }
+
+func TestTopLevelOrWithPrefixes(t *testing.T) {
+	for input, want := range map[string]string{
+		"+a OR b":     "(a OR b)",
+		"-a OR b":     "(NOT a OR b)",
+		"-(a b) OR c": "(NOT (a b) OR c)",
+		"a OR b -c":   "(a OR b NOT c)",
+	} {
+		got, err := ConvertSearchExpression(input)
+		if err != nil || got != want {
+			t.Errorf("%q = %q, %v; want %q", input, got, err, want)
+		}
+	}
+	for _, input := range []string{"a - OR b", "a OR b -", "a OR b +", "+ OR a", "a OR -b"} {
+		if got, err := ConvertSearchExpression(input); err == nil {
+			t.Errorf("%q = %q, want an error", input, got)
+		}
+	}
+}

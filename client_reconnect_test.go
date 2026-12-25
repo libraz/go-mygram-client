@@ -1,8 +1,11 @@
 package mygram
 
 import (
+	"bufio"
+	"net"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Auto-reconnect (client.go): a command is resent only when the socket was
@@ -63,4 +66,45 @@ func TestClientAutoReconnectDoesNotResendAfterSend(t *testing.T) {
 		t.Fatalf("err = %T (%v), want *TimeoutError", err, err)
 	}
 	waitAccepts(t, accepts, 1) // a post-send failure must not resend
+}
+
+// A reply that arrives after its command timed out must not be read as the
+// answer to the next command, so the timeout closes the connection.
+func TestClientTimeoutDropsLateReply(t *testing.T) {
+	addr, accepts, cleanup := poolMockServer(t, func(idx int, conn net.Conn) {
+		reader := bufio.NewReader(conn)
+		for {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				return
+			}
+			if strings.HasPrefix(line, "SLOW") {
+				time.Sleep(250 * time.Millisecond)
+			}
+			if _, err := conn.Write([]byte("OK " + strings.TrimSpace(line) + "\r\n")); err != nil {
+				return
+			}
+		}
+	})
+	defer cleanup()
+
+	c := clientFor(t, addr, ClientConfig{TimeoutMs: 100, AutoReconnect: true})
+	if err := c.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SendCommand("SLOW"); err == nil {
+		t.Fatal("want a timeout")
+	}
+	if c.IsConnected() {
+		t.Error("connection survived a timed-out command")
+	}
+	time.Sleep(250 * time.Millisecond)
+	got, err := c.SendCommand("NEXT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "OK NEXT" {
+		t.Errorf("reply = %q, want the reply to NEXT", got)
+	}
+	waitAccepts(t, accepts, 2)
 }

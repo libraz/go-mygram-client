@@ -806,3 +806,35 @@ func TestAdminCommandsValidateTableName(t *testing.T) {
 		})
 	}
 }
+
+// A bare STATUS or STOP is a SYNC subcommand, not a table.
+func TestSyncRejectsSubcommandNames(t *testing.T) {
+	c, srv := connectRecording(t, "OK SYNC STARTED\r\n")
+	for _, table := range []string{"STATUS", "stop"} {
+		var ve *ValidationError
+		if _, err := c.Sync(table); !errors.As(err, &ve) {
+			t.Errorf("Sync(%q) error = %v, want *ValidationError", table, err)
+		}
+	}
+	if got := srv.lastCommand(); got != "" {
+		t.Errorf("sent %q, want nothing", got)
+	}
+	if _, err := c.Sync("app.stop"); err != nil {
+		t.Errorf("qualified name: %v", err)
+	}
+}
+
+// A rate-limited status poll says nothing about the dump, so the wait goes on.
+func TestDumpSaveAndWaitSurvivesRateLimitedPoll(t *testing.T) {
+	_, addr := newScriptedServer(t, "",
+		"OK DUMP_STARTED /tmp/started.dmp\r\n",
+		"ERROR 6030 rate limit exceeded\r\n",
+		"OK DUMP_STATUS\r\nstatus: COMPLETED\r\nfilepath: /tmp/started.dmp\r\nEND\r\n",
+	)
+	c := connectScripted(t, DefaultConfig(), addr)
+
+	path, err := c.DumpSaveAndWaitContext(testContext(t), "/tmp/started.dmp")
+	if err != nil || path != "/tmp/started.dmp" {
+		t.Errorf("DumpSaveAndWait = %q, %v; want the started path", path, err)
+	}
+}

@@ -231,6 +231,28 @@ func validateSort(sortColumn string, primaryKey PrimaryKeySort) error {
 	return validateIdentifier(sortColumn, "sort column")
 }
 
+// sortColumnToWire quotes a column named BY, ASC or DESC, which the server
+// reads as a SORT keyword when bare; every other identifier goes bare.
+func sortColumnToWire(column string) string {
+	for _, keyword := range [...]string{"BY", "ASC", "DESC"} {
+		if equalsASCIIFold(column, keyword) {
+			return `"` + column + `"`
+		}
+	}
+	return column
+}
+
+// validateSyncTable rejects the names the server reads as SYNC subcommands:
+// "SYNC STOP" would cancel every running sync instead of starting one.
+func validateSyncTable(table string) error {
+	if equalsASCIIFold(table, "STATUS") || equalsASCIIFold(table, "STOP") {
+		return &ValidationError{
+			Message: fmt.Sprintf("table name %q is a SYNC subcommand; qualify it as database.table", table),
+		}
+	}
+	return nil
+}
+
 // validateQueryMode rejects a mode outside the defined constants, so an
 // uninitialized or miscast value cannot silently fall back to literal search.
 func validateQueryMode(mode QueryMode) error {

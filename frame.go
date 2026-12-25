@@ -176,8 +176,8 @@ func isClauseKeyword(token string) bool {
 // skipSearchText finds where the server ends a SEARCH's search text and
 // returns the index of the first token after it. It mirrors
 // ParseSearchTextTokens: the text is a Boolean expression when it opens with
-// NOT, or when a top-level OR, or a parenthesized group after a top-level
-// AND/NOT, comes before the first clause keyword. A Boolean expression ends
+// NOT, or when a top-level OR, or a token opening a parenthesized group after
+// a top-level AND/NOT, comes before the first clause keyword. A Boolean expression ends
 // only at a top-level non-expression clause keyword; a flat one also at AND,
 // OR or NOT. Quoted tokens are never keywords and their parentheses never
 // count.
@@ -194,7 +194,7 @@ func skipSearchText(tokens []requestToken, start int) int {
 		if tokens[i].quoted {
 			continue
 		}
-		if depth == 0 && seenOperator && strings.Contains(text, "(") {
+		if depth == 0 && seenOperator && strings.HasPrefix(text, "(") {
 			booleanExpression = true
 		}
 		depth += parenDelta(text)
@@ -224,11 +224,16 @@ func skipSearchText(tokens []requestToken, start int) int {
 	return pos
 }
 
+// keywordAt reports whether the token at index is the unquoted keyword.
+func keywordAt(tokens []requestToken, index int, keyword string) bool {
+	return index < len(tokens) && !tokens[index].quoted && equalsASCIIFold(tokens[index].text, keyword)
+}
+
 // skipFilterOperands skips the operands of a FILTER clause the way
 // ParseFilterArguments consumes them. A token holding the operator
 // ("col=value", or "col=" followed by the value) is one or two tokens;
-// otherwise the clause takes "col op value". pos is the index just after
-// FILTER.
+// "col IS NULL" and "col IS NOT NULL" are three and four; otherwise the clause
+// takes "col op value". pos is the index just after FILTER.
 func skipFilterOperands(tokens []requestToken, pos int) int {
 	const separateOperands = 3
 	startsWithOperator := func(value string) bool {
@@ -252,17 +257,23 @@ func skipFilterOperands(tokens []requestToken, pos int) int {
 		}
 		break
 	}
+	if keywordAt(tokens, pos+1, "IS") {
+		if keywordAt(tokens, pos+2, "NULL") {
+			return pos + 3
+		}
+		if keywordAt(tokens, pos+2, "NOT") && keywordAt(tokens, pos+3, "NULL") {
+			return pos + 4
+		}
+	}
 	return pos + separateOperands
 }
 
 // skipSortOperands skips the operands of a SORT clause: "[BY] col [ASC|DESC]"
-// or "[BY] ASC|DESC". pos is the index just after SORT.
+// or "[BY] ASC|DESC". A quoted BY, ASC or DESC names a column. pos is the index
+// just after SORT.
 func skipSortOperands(tokens []requestToken, pos int) int {
-	tokenIs := func(index int, word string) bool {
-		return index < len(tokens) && equalsASCIIFold(decodeRequestToken(tokens[index]), word)
-	}
-	isOrder := func(index int) bool { return tokenIs(index, "ASC") || tokenIs(index, "DESC") }
-	if tokenIs(pos, "BY") {
+	isOrder := func(index int) bool { return keywordAt(tokens, index, "ASC") || keywordAt(tokens, index, "DESC") }
+	if keywordAt(tokens, pos, "BY") {
 		pos++
 	}
 	if isOrder(pos) {
@@ -283,30 +294,26 @@ func skipSortOperands(tokens []requestToken, pos int) int {
 // rejects reply with ERROR, which ends the frame whatever this returns.
 func searchRequestsHighlight(tokens []requestToken) bool {
 	const searchTextStart = 2
-	keywordAt := func(index int, keyword string) bool {
-		return index < len(tokens) && !tokens[index].quoted && equalsASCIIFold(tokens[index].text, keyword)
-	}
-
 	pos := skipSearchText(tokens, searchTextStart)
 	for pos < len(tokens) {
 		clause := pos
 		pos++
 		switch {
-		case keywordAt(clause, "HIGHLIGHT"):
+		case keywordAt(tokens, clause, "HIGHLIGHT"):
 			return true
-		case keywordAt(clause, "AND"):
-			if keywordAt(pos, "NOT") {
+		case keywordAt(tokens, clause, "AND"):
+			if keywordAt(tokens, pos, "NOT") {
 				pos += 2
 			} else {
 				pos++
 			}
-		case keywordAt(clause, "NOT"), keywordAt(clause, "LIMIT"), keywordAt(clause, "OFFSET"):
+		case keywordAt(tokens, clause, "NOT"), keywordAt(tokens, clause, "LIMIT"), keywordAt(tokens, clause, "OFFSET"):
 			pos++
-		case keywordAt(clause, "FILTER"):
+		case keywordAt(tokens, clause, "FILTER"):
 			pos = skipFilterOperands(tokens, pos)
-		case keywordAt(clause, "SORT"):
+		case keywordAt(tokens, clause, "SORT"):
 			pos = skipSortOperands(tokens, pos)
-		case keywordAt(clause, "FUZZY"):
+		case keywordAt(tokens, clause, "FUZZY"):
 			if pos < len(tokens) && !isClauseKeyword(decodeRequestToken(tokens[pos])) {
 				pos++
 			}

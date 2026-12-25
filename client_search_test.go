@@ -1154,3 +1154,18 @@ func TestSearchRawIsNotLengthChecked(t *testing.T) {
 		t.Fatalf("raw expression not sent verbatim: %q", receivedCmd)
 	}
 }
+
+// BY, ASC and DESC are SORT keywords unless quoted.
+func TestSearchQuotesSortKeywordColumn(t *testing.T) {
+	for column, want := range map[string]string{
+		"by": `SORT "by" DESC`, "ASC": `SORT "ASC" DESC`, "Desc": `SORT "Desc" DESC`, "byte": "SORT byte DESC",
+	} {
+		c, srv := connectRecording(t, "OK RESULTS 0\r\n")
+		if _, err := c.Search("t", "k", SearchOptions{SortColumn: column, SortDesc: true}); err != nil {
+			t.Fatal(err)
+		}
+		if got := srv.lastCommand(); !strings.Contains(got, want) {
+			t.Errorf("command = %q, want %q in it", got, want)
+		}
+	}
+}
