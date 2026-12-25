@@ -239,7 +239,9 @@ func (c *Client) SyncStop(table string) (string, error)
 ```
 
 `Sync` は 1 つのテーブル（素の名前または `database.table`）の完全な再読み込みを
-開始します。`SyncStatus` は生の `SYNC_STATUS` レポートを返します。`SyncStop` は
+開始します。`STATUS` または `STOP` という名前のテーブルは、サーバーが
+サブコマンドとして読むため修飾なしでは拒否されます。データベース名を付けて
+ください。`SyncStatus` は生の `SYNC_STATUS` レポートを返します。`SyncStop` は
 1 つのテーブルの同期を停止し、`table` が `""` のときは実行中のすべての同期を
 停止します。
 
@@ -336,6 +338,10 @@ type ClientConfig struct {
 `TimeoutMs` によって、サーバーがまだ実行中のコマンドを打ち切ってしまいます。
 `TimeoutMs` と同じ値を設定すれば無効化できます。`*Context` 版に渡した
 コンテキストの期限は、そちらが短い場合には引き続き優先されます。
+
+タイムアウトしたコマンドは接続を閉じます。遅れて届いた応答が次のコマンドの応答
+として読まれるのを防ぐためです。`Pool` と `AutoReconnect` を有効にしたクライアント
+は次のコマンドで再接続します。それ以外では `Connect` を呼び直してください。
 
 ### CircuitBreakerConfig
 

@@ -236,7 +236,9 @@ func (c *Client) SyncStatus() (string, error)
 func (c *Client) SyncStop(table string) (string, error)
 ```
 
-`Sync` starts a full reload of one table (bare or `database.table`).
+`Sync` starts a full reload of one table (bare or `database.table`). A bare
+table named `STATUS` or `STOP` is refused, because the server reads either word
+as a subcommand; qualify it with its database.
 `SyncStatus` returns the raw `SYNC_STATUS` report. `SyncStop` stops one table's
 sync, or every in-flight sync when `table` is `""`.
 
@@ -335,6 +337,10 @@ commands that rebuild or traverse the whole index; without them the 5 second
 `TimeoutMs` would abandon a command the server is still executing. Set one equal
 to `TimeoutMs` to opt out. A context deadline passed to the `*Context` variant
 still wins when it is the shorter of the two.
+
+A command that times out closes the connection, because its late reply would
+otherwise be read as the answer to the next command. A `Pool` or a client with
+`AutoReconnect` reconnects on the next command; otherwise call `Connect` again.
 
 ### CircuitBreakerConfig
 

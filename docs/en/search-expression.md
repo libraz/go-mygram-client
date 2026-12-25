@@ -19,7 +19,9 @@ can parse untrusted user input before deciding how to query.
 Implicit AND binds tighter than `OR`, so an expression with an `OR` outside any
 parentheses is one group: `a OR b c` means `a OR (b c)` and converts to
 `(a OR b c)`, exactly like its parenthesized form. A `-` before a group excludes
-the whole group: `foo -(a b)` converts to `foo AND NOT (a b)`.
+the whole group: `foo -(a b)` converts to `foo AND NOT (a b)`. A `+` or `-` may
+open an expression with `OR`, so `-a OR b` converts to `(NOT a OR b)`; one that
+no term follows is an error.
 
 Expressions may combine these, for example:
 
