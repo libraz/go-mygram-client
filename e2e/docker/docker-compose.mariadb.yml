@@ -45,7 +45,7 @@ services:
       start_period: 30s
 
   mygramdb:
-    image: ${MYGRAMDB_IMAGE:-ghcr.io/libraz/mygram-db:${MYGRAMDB_VERSION:-1.14.0}}
+    image: ${MYGRAMDB_IMAGE:-ghcr.io/libraz/mygram-db:${MYGRAMDB_VERSION:-1.15.0}}
     depends_on:
       mariadb:
         condition: service_healthy

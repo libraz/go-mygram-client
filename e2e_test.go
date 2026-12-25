@@ -1483,6 +1483,27 @@ func TestE2ESeededQueriesWithoutSearchText(t *testing.T) {
 		}
 	})
 
+	t.Run("HIGHLIGHT with IS NOT NULL stays in step", func(t *testing.T) {
+		resp, err := c.Search(table, "python", SearchOptions{
+			FilterConditions: []FilterCondition{{Key: "status", Op: FilterIsNotNull}},
+			Highlight:        &HighlightOptions{},
+		})
+		if err != nil {
+			t.Fatalf("Search: %v", err)
+		}
+		if len(resp.Results) == 0 {
+			t.Fatal("no results")
+		}
+		for _, row := range resp.Results {
+			if !strings.Contains(row.Snippet, "<em>") {
+				t.Errorf("snippet of %s = %q, want a highlight", row.PrimaryKey, row.Snippet)
+			}
+		}
+		if n := count(t, "python", CountOptions{}); n != resp.TotalCount {
+			t.Errorf("count after the search = %d, want %d", n, resp.TotalCount)
+		}
+	})
+
 	t.Run("facet of a filtered row set without search text", func(t *testing.T) {
 		resp, err := c.Facet(table, "category", FacetOptions{Filters: map[string]string{"status": "1"}})
 		if err != nil {
